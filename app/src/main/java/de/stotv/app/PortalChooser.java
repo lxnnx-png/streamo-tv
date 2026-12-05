@@ -30,7 +30,8 @@ final class PortalChooser extends FrameLayout {
     private final int background;
     private final LinearLayout row;
     private final FrameLayout track;
-    private final TextView addButton, removeButton;
+    private final TextView addButton, removeButton, language, caption;
+    private final View glow;
     private final Consumer<WebsiteShortcut> removeWebsite;
     private final List<Choice> choices = new ArrayList<>();
     private final SparseArray<View> carouselCards = new SparseArray<>();
@@ -56,8 +57,13 @@ final class PortalChooser extends FrameLayout {
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(brand(context, 38, 21), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView language = footerButton(context.getString(R.string.language) + " · DE / EN", chooseLanguage);
-        header.addView(language, new LinearLayout.LayoutParams(-2, dp(36)));
+        removeButton = menuButton(context.getString(R.string.remove_site), this::requestRemoval);
+        addButton = menuButton(context.getString(R.string.add_shortcut), addWebsite);
+        language = menuButton("DE / EN", chooseLanguage);
+        language.setContentDescription(context.getString(R.string.language) + " · DE / EN");
+        for (TextView button : new TextView[]{removeButton, addButton, language}) {
+            header.addView(button, new LinearLayout.LayoutParams(-2, dp(40)));
+        }
         shell.addView(header);
 
         LinearLayout main = new LinearLayout(context);
@@ -65,8 +71,6 @@ final class PortalChooser extends FrameLayout {
         main.setGravity(Gravity.CENTER_VERTICAL);
         main.setClipChildren(false);
         shell.addView(main, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView title = text(context, context.getString(R.string.chooser_title), 38, PAPER, true);
-        main.addView(title);
 
         row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -83,11 +87,26 @@ final class PortalChooser extends FrameLayout {
             }
         });
         FrameLayout cardArea = new FrameLayout(context);
+        glow = new View(context);
+        GradientDrawable light = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x46E4E8F4, 0x1FE4E8F4, 0x00E4E8F4});
+        light.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        light.setGradientRadius(dp(140));
+        glow.setBackground(light);
+        glow.setScaleY(.58f);
+        cardArea.addView(glow, new LayoutParams(dp(280), dp(280), Gravity.CENTER));
+        row.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                positionGlow(false));
         cardArea.addView(row, new LayoutParams(-1, -1));
         cardArea.addView(track, new LayoutParams(-1, -1));
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(182));
-        rowParams.topMargin = dp(24);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(150));
         main.addView(cardArea, rowParams);
+        caption = text(context, "", 20, 0xFFDADADA, false);
+        caption.setGravity(Gravity.CENTER);
+        caption.setSingleLine(true);
+        caption.setEllipsize(TextUtils.TruncateAt.END);
+        main.addView(caption, new LinearLayout.LayoutParams(-1, dp(36)));
 
         choices.add(new Choice("S.to", context.getString(R.string.series), R.drawable.portal_sto, () -> open.accept(seriesHome)));
         choices.add(new Choice("Filmo", context.getString(R.string.films), R.drawable.portal_filmo, () -> open.accept(UrlPolicy.FILMO_HOME)));
@@ -98,12 +117,6 @@ final class PortalChooser extends FrameLayout {
         footer.setGravity(Gravity.CENTER_VERTICAL);
         TextView help = text(context, context.getString(R.string.controls), 14, 0xFFCCCCCC, false);
         footer.addView(help, new LinearLayout.LayoutParams(0, -2, 1));
-        removeButton = footerButton(getContext().getString(R.string.remove_site), this::requestRemoval);
-        LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(-2, dp(40));
-        removeParams.rightMargin = dp(12);
-        footer.addView(removeButton, removeParams);
-        addButton = footerButton(getContext().getString(R.string.add_shortcut), addWebsite);
-        footer.addView(addButton, new LinearLayout.LayoutParams(-2, dp(40)));
         shell.addView(footer);
         renderCards();
     }
@@ -198,11 +211,12 @@ final class PortalChooser extends FrameLayout {
         row.setVisibility(carousel ? GONE : VISIBLE);
         track.setVisibility(carousel ? VISIBLE : GONE);
         if (carousel) {
+            positionGlow(false);
             for (int offset = -1; offset <= 1; offset++) addCarouselCard(wrap(selected + offset));
             positionCards(0, 0);
             focusedCard = carouselCards.get(selected);
             focusedCard.setFocusableInTouchMode(true);
-            updateFooter();
+            updateSelection();
             return;
         }
         View previous = null;
@@ -212,15 +226,25 @@ final class PortalChooser extends FrameLayout {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1f);
             if (slot > 0) params.leftMargin = dp(16);
             row.addView(card, params);
-            card.setNextFocusDownId(addButton.getId());
+            card.setOnFocusChangeListener((view, focus) -> {
+                if (!focus) return;
+                styleLogo(focusedCard, false, true);
+                styleLogo(view, true, true);
+                focusedCard = view;
+                selected = choices.indexOf(choice);
+                updateSelection();
+                positionGlow(true);
+            });
             if (previous != null) {
                 previous.setNextFocusRightId(card.getId());
                 card.setNextFocusLeftId(previous.getId());
             }
-            if (slot == 0) focusedCard = card;
+            if (slot == selected) focusedCard = card;
+            styleLogo(card, slot == selected, false);
             previous = card;
         }
-        updateFooter();
+        updateSelection();
+        row.post(() -> positionGlow(false));
     }
 
     private void addCarouselCard(int index) {
@@ -255,11 +279,11 @@ final class PortalChooser extends FrameLayout {
             if (card == null) continue;
             float position = offset - progress;
             float distance = Math.abs(position);
-            float scale = 1f - .20f * Math.min(1f, distance);
+            float scale = 1.10f - .24f * Math.min(1f, distance);
             card.setTranslationX(start + position * width / 3f);
             card.setScaleX(scale);
             card.setScaleY(scale);
-            card.setAlpha(Math.max(0f, 1f - .23f * distance - .90f * Math.max(0f, distance - 1f)));
+            card.setAlpha(Math.max(0f, 1f - .42f * distance - .90f * Math.max(0f, distance - 1f)));
         }
     }
 
@@ -267,31 +291,63 @@ final class PortalChooser extends FrameLayout {
         View previous = focusedCard;
         focusedCard = carouselCards.get(selected);
         focusedCard.setFocusableInTouchMode(true);
-        updateFooter();
+        updateSelection();
         focusFirstCard();
         if (previous != focusedCard) previous.setFocusable(false);
     }
 
-    private void updateFooter() {
-        boolean removable = choices.get(selected).shortcut != null;
-        removeButton.setVisibility(removable ? VISIBLE : GONE);
-        addButton.setNextFocusUpId(focusedCard.getId());
-        removeButton.setNextFocusUpId(focusedCard.getId());
-        focusedCard.setNextFocusDownId(removable ? removeButton.getId() : addButton.getId());
-        addButton.setNextFocusLeftId(removable ? removeButton.getId() : View.NO_ID);
-        removeButton.setNextFocusRightId(addButton.getId());
+    private void positionGlow(boolean animate) {
+        if (focusedCard == null) return;
+        float offset = isCarousel() ? 0f
+                : focusedCard.getLeft() + focusedCard.getWidth() / 2f - row.getWidth() / 2f;
+        glow.animate().cancel();
+        if (animate) {
+            glow.animate().translationX(offset).setDuration(310)
+                    .setInterpolator(new PathInterpolator(.22f, .8f, .24f, 1f)).start();
+        } else {
+            glow.setTranslationX(offset);
+        }
     }
 
-    private TextView footerButton(String label, Runnable action) {
-        TextView button = text(getContext(), label, 15, PAPER, true);
+    private void styleLogo(View logo, boolean selected, boolean animate) {
+        float scale = selected ? 1.10f : .86f;
+        float opacity = selected ? 1f : .58f;
+        logo.animate().cancel();
+        if (animate) {
+            logo.animate().alpha(opacity).scaleX(scale).scaleY(scale)
+                    .setDuration(FOCUS_DURATION_MS).start();
+        } else {
+            logo.setAlpha(opacity);
+            logo.setScaleX(scale);
+            logo.setScaleY(scale);
+        }
+    }
+
+    private void updateSelection() {
+        caption.setText(choices.get(selected).category);
+        boolean removable = choices.get(selected).shortcut != null;
+        removeButton.setVisibility(removable ? VISIBLE : GONE);
+        addButton.setNextFocusDownId(focusedCard.getId());
+        language.setNextFocusDownId(focusedCard.getId());
+        removeButton.setNextFocusDownId(focusedCard.getId());
+        focusedCard.setNextFocusUpId(addButton.getId());
+    }
+
+    private TextView menuButton(String label, Runnable action) {
+        TextView button = text(getContext(), label, 13, 0xFFBBBBBB, true);
         button.setId(View.generateViewId());
         button.setFocusable(true);
         button.setFocusableInTouchMode(true);
         button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(14), 0, dp(14), 0);
-        button.setBackground(tile(background, 0xFF535353, 1));
-        button.setOnFocusChangeListener((view, focus) ->
-                button.setBackground(tile(background, focus ? PAPER : 0xFF535353, focus ? 2 : 1)));
+        button.setPadding(dp(10), 0, dp(10), 0);
+        GradientDrawable highlight = new GradientDrawable();
+        highlight.setColor(0xFF303030);
+        highlight.setCornerRadius(dp(7));
+        highlight.setStroke(dp(2), PAPER);
+        button.setOnFocusChangeListener((view, focus) -> {
+            button.setTextColor(focus ? PAPER : 0xFFBBBBBB);
+            button.setBackground(focus ? highlight : null);
+        });
         button.setOnClickListener(v -> action.run());
         return button;
     }
@@ -379,7 +435,6 @@ final class PortalChooser extends FrameLayout {
         card.setClickable(true);
         card.setContentDescription(choice.label + ", " + choice.category);
         card.setOnClickListener(v -> open.run());
-        card.setBackground(tile(background, 0xFF535353, 1));
 
         View artwork;
         if (choice.logo != 0) {
@@ -395,58 +450,10 @@ final class PortalChooser extends FrameLayout {
             artwork = wordmark;
         }
         artwork.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams art = new LayoutParams(-1, dp(72), Gravity.CENTER_VERTICAL);
-        art.setMargins(dp(30), 0, dp(30), dp(34));
+        LayoutParams art = new LayoutParams(-1, dp(66), Gravity.CENTER);
+        art.setMargins(dp(24), 0, dp(24), 0);
         card.addView(artwork, art);
-
-        TextView caption = text(context, choice.category, 16, PAPER, true);
-        caption.setSingleLine(true);
-        caption.setEllipsize(TextUtils.TruncateAt.END);
-        caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams captionParams = new LayoutParams(-1, -2, Gravity.START | Gravity.BOTTOM);
-        captionParams.setMargins(dp(20), 0, dp(56), dp(19));
-        card.addView(caption, captionParams);
-
-        TextView arrow = text(context, "›", 25, PAPER, true);
-        arrow.setGravity(Gravity.CENTER);
-        arrow.setIncludeFontPadding(false);
-        arrow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams arrowParams = new LayoutParams(dp(34), dp(34), Gravity.END | Gravity.BOTTOM);
-        arrowParams.setMargins(0, 0, dp(16), dp(13));
-        FrameLayout affordance = new FrameLayout(context);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(PAPER);
-        affordance.addView(arrow, new LayoutParams(-1, -1));
-        TextView focusedArrow = text(context, "›", 25, background, true);
-        focusedArrow.setGravity(Gravity.CENTER);
-        focusedArrow.setIncludeFontPadding(false);
-        focusedArrow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        focusedArrow.setBackground(circle);
-        focusedArrow.setAlpha(0f);
-        affordance.addView(focusedArrow, new LayoutParams(-1, -1));
-        card.addView(affordance, arrowParams);
-
-        View outline = new View(context);
-        outline.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        outline.setBackground(tile(Color.TRANSPARENT, PAPER, 3));
-        outline.setAlpha(0f);
-        card.addView(outline, new LayoutParams(-1, -1));
-        card.setOnFocusChangeListener((view, focused) -> {
-            float scale = focused ? 1.035f : 1f;
-            outline.animate().alpha(focused ? 1f : 0f).setDuration(FOCUS_DURATION_MS).start();
-            focusedArrow.animate().alpha(focused ? 1f : 0f).setDuration(FOCUS_DURATION_MS).start();
-            artwork.animate().scaleX(scale).scaleY(scale).setDuration(FOCUS_DURATION_MS).start();
-        });
         return card;
-    }
-
-    private GradientDrawable tile(int fill, int stroke, int width) {
-        GradientDrawable tile = new GradientDrawable();
-        tile.setColor(fill);
-        tile.setCornerRadius(dp(18));
-        tile.setStroke(dp(width), stroke);
-        return tile;
     }
 
     private static TextView text(Context context, String value, int size, int color, boolean bold) {
@@ -454,7 +461,7 @@ final class PortalChooser extends FrameLayout {
         text.setText(value);
         text.setTextSize(size);
         text.setTextColor(color);
-        text.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        text.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         return text;
     }
 

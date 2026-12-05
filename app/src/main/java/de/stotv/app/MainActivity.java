@@ -3,23 +3,33 @@ package de.stotv.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.Paint;
 import android.graphics.Bitmap;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.os.Message;
 import android.os.SystemClock;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
 import android.webkit.CookieManager;
@@ -35,6 +45,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import org.json.JSONObject;
@@ -49,15 +60,18 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private static final int BG = 0xFF171717;
-    private static final int PANEL = 0xF2212121;
-    private static final int CONTROL = 0xFF343434;
+    private static final int PANEL = 0xFA1C1C1C;
+    private static final int CONTROL = 0xFF292929;
+    private static final int BORDER = 0xFF4A4A4A;
+    private static final int MUTED = 0xFFC1C1C1;
     private static final int ACCENT = 0xFFF0F0F0;
     private FrameLayout root, content, errorPanel, chrome, fullScreenHost;
     private PortalChooser portalChooser;
     private String openingPortal;
     private List<WebsiteShortcut> websiteShortcuts;
     private volatile String activeShortcut;
-    private LinearLayout toolbar;
+    private LinearLayout toolbar, browserDock;
+    private MenuBackdrop menuBackdrop;
     private WebView web;
     private WebView playerWeb;
     private FrameLayout playerHolder;
@@ -76,7 +90,7 @@ public final class MainActivity extends Activity {
     };
     private ProgressBar progress;
     private TextView status;
-    private Button homeButton, modeButton;
+    private Button modeButton;
     private Cursor cursor;
     private View fullScreen;
     private WebChromeClient.CustomViewCallback fullScreenCallback;
@@ -144,39 +158,7 @@ public final class MainActivity extends Activity {
         chrome = new FrameLayout(this);
         chrome.setVisibility(View.GONE);
         root.addView(chrome, match());
-        toolbar = new LinearLayout(this);
-        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(dp(14), dp(6), dp(14), dp(6));
-        toolbar.setBackground(rounded(PANEL, 22));
-        toolbar.setElevation(dp(10));
-        TextView brand = new TextView(this);
-        brand.setText(R.string.brand_name); brand.setTextColor(ACCENT); brand.setTextSize(17);
-        brand.setPadding(0, 0, dp(16), 0);
-        toolbar.addView(brand);
-        homeButton = button(getString(R.string.providers), this::showPortalChooser);
-        toolbar.addView(homeButton);
-        toolbar.addView(button(getString(R.string.address), this::addressDialog));
-        modeButton = button(pointerMode ? getString(R.string.mouse_on) : getString(R.string.mouse_off), this::toggleMode);
-        toolbar.addView(modeButton);
-        toolbar.addView(button(getString(R.string.reload), () -> { setMenuVisible(false); web.reload(); }));
-        toolbar.addView(button(getString(R.string.fullscreen), this::togglePlayerFullscreen));
-        toolbar.addView(button(getString(R.string.help), this::help));
-        FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-1, dp(64), android.view.Gravity.TOP);
-        top.setMargins(dp(24), dp(16), dp(24), 0);
-        chrome.addView(toolbar, top);
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        FrameLayout.LayoutParams loading = new FrameLayout.LayoutParams(-1, dp(3), android.view.Gravity.TOP);
-        loading.setMargins(dp(40), dp(81), dp(40), 0);
-        chrome.addView(progress, loading);
-        status = new TextView(this);
-        status.setTextSize(12); status.setTextColor(Color.LTGRAY);
-        status.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        status.setPadding(dp(18), dp(8), dp(18), dp(8));
-        status.setBackground(rounded(PANEL, 18));
-        FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-1, dp(42), android.view.Gravity.BOTTOM);
-        bottom.setMargins(dp(24), 0, dp(24), dp(16));
-        chrome.addView(status, bottom);
+        buildBrowserMenu();
         updateStatus();
 
         WebSettings settings = web.getSettings();
@@ -243,17 +225,30 @@ public final class MainActivity extends Activity {
 
     private void chooseLanguage() {
         String current = prefs.getString("language", "de");
-        new AlertDialog.Builder(this).setTitle("Sprache / Language")
-                .setSingleChoiceItems(new String[]{"Deutsch", "English"}, "en".equals(current) ? 1 : 0,
-                        (dialog, index) -> {
-                            dialog.dismiss();
-                            String next = index == 1 ? "en" : "de";
-                            if (!next.equals(current)) {
-                                prefs.edit().putString("language", next).apply();
-                                recreate();
-                            }
-                        })
-                .setNegativeButton(R.string.cancel, null).show();
+        Dialog dialog = new Dialog(this);
+        LinearLayout panel = dialogPanel(getString(R.string.language));
+        Button german = languageOption(dialog, "Deutsch", "de", R.drawable.flag_de, current);
+        Button english = languageOption(dialog, "English", "en", R.drawable.flag_gb, current);
+        panel.addView(german, menuRow(52, 16));
+        panel.addView(english, menuRow(52, 8));
+        addDialogActions(panel, dialog, null);
+        showMenuDialog(dialog, panel, "en".equals(current) ? english : german);
+    }
+
+    private Button languageOption(Dialog dialog, String label, String code, int flag, String current) {
+        boolean active = code.equals(current);
+        Button option = menuAction(active ? getString(R.string.active_language, label) : label, () -> {
+            dialog.dismiss();
+            if (!active) {
+                prefs.edit().putString("language", code).apply();
+                recreate();
+            }
+        });
+        option.setSelected(active);
+        option.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        option.setCompoundDrawablesRelativeWithIntrinsicBounds(flag, 0, 0, 0);
+        option.setCompoundDrawablePadding(dp(13));
+        return option;
     }
 
     private void openPortal(String address) {
@@ -296,41 +291,206 @@ public final class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
-    private Button button(String label, Runnable action) {
-        Button b = new Button(this);
-        b.setText(label); b.setTextSize(13); b.setAllCaps(false);
-        b.setMinWidth(dp(90)); b.setMinimumWidth(dp(90));
-        b.setOnClickListener(v -> action.run());
-        b.setPadding(dp(12), dp(4), dp(12), dp(4));
-        b.setStateListAnimator(null);
-        b.setOnFocusChangeListener((v, focused) -> {
-            b.setTextColor(focused ? BG : Color.WHITE);
-            b.setBackground(rounded(focused ? ACCENT : CONTROL, 12));
-        });
-        b.setTextColor(Color.WHITE);
-        b.setBackground(rounded(CONTROL, 12));
-        LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-2, dp(42));
-        spacing.setMargins(dp(3), 0, dp(3), 0);
-        b.setLayoutParams(spacing);
-        return b;
+    private void buildBrowserMenu() {
+        menuBackdrop = new MenuBackdrop(this);
+        chrome.addView(menuBackdrop, match());
+        View shade = new View(this);
+        shade.setBackgroundColor(0x39000000);
+        shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        chrome.addView(shade, match());
+
+        browserDock = new LinearLayout(this);
+        browserDock.setOrientation(LinearLayout.VERTICAL);
+        browserDock.setPadding(dp(13), dp(10), dp(13), dp(9));
+        browserDock.setBackground(rounded(0xFA151515, 22, 0xFF3D3D3D));
+        browserDock.setElevation(dp(10));
+
+        toolbar = new LinearLayout(this);
+        modeButton = dockAction(pointerMode ? R.string.mouse_on : R.string.mouse_off,
+                R.drawable.dock_pointer, this::toggleMode);
+        modeButton.setSelected(pointerMode);
+        Button[] actions = {
+                modeButton,
+                dockAction(R.string.reload, R.drawable.dock_reload, () -> { setMenuVisible(false); web.reload(); }),
+                dockAction(R.string.fullscreen, R.drawable.dock_fullscreen, this::togglePlayerFullscreen),
+                dockAction(R.string.providers, R.drawable.dock_services, this::showPortalChooser),
+                dockAction(R.string.address, R.drawable.dock_address, this::addressDialog),
+                dockAction(R.string.help, R.drawable.dock_help, this::help)
+        };
+        for (int i = 0; i < actions.length; i++) {
+            Button action = actions[i];
+            LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(0, -1, i == 2 ? 1.3f : 1f);
+            if (i > 0) slot.setMarginStart(dp(4));
+            toolbar.addView(action, slot);
+        }
+        browserDock.addView(toolbar, menuRow(65, 0));
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        browserDock.addView(progress, menuRow(2, 5));
+
+        status = menuText("", 11, MUTED, false);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(4), 0, dp(4), 0);
+        browserDock.addView(status, menuRow(-2, 3));
+
+        int screenWidth = getResources().getConfiguration().screenWidthDp;
+        FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(
+                dp(Math.min(720, screenWidth - 48)), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        position.bottomMargin = dp(26);
+        chrome.addView(browserDock, position);
     }
 
-    private GradientDrawable rounded(int color, int radius) {
+    private Button dockAction(int label, int icon, Runnable action) {
+        Button button = menuAction(getString(label), action);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(3), dp(9), dp(3), dp(5));
+        button.setTextSize(12);
+        button.setIncludeFontPadding(false);
+        button.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
+        button.setCompoundDrawablePadding(dp(4));
+
+        int[] pressed = {android.R.attr.state_pressed};
+        int[] focused = {android.R.attr.state_focused};
+        int[] selected = {android.R.attr.state_selected};
+        StateListDrawable background = new StateListDrawable();
+        background.addState(pressed, rounded(0xFFCFCFCF, 13, ACCENT));
+        background.addState(focused, rounded(ACCENT, 13, ACCENT));
+        background.addState(selected, rounded(0xFF303030, 13, 0xFF5C5C5C));
+        background.addState(new int[0], new ColorDrawable(Color.TRANSPARENT));
+        button.setBackground(background);
+        ColorStateList colors = new ColorStateList(
+                new int[][]{pressed, focused, selected, new int[0]}, new int[]{BG, BG, ACCENT, MUTED});
+        button.setTextColor(colors);
+        button.setCompoundDrawableTintList(colors);
+        return button;
+    }
+
+    private Button button(String label, Runnable action) {
+        Button button = menuAction(label, action);
+        LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-2, dp(42));
+        spacing.setMargins(dp(3), 0, dp(3), 0);
+        button.setLayoutParams(spacing);
+        return button;
+    }
+
+    private Button menuAction(String label, Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(14);
+        button.setTextColor(Color.WHITE);
+        button.setAllCaps(false);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
+        button.setPadding(dp(8), dp(2), dp(8), dp(2));
+        button.setMaxLines(2);
+        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setStateListAnimator(null);
+        button.setBackgroundTintList(null);
+        button.setBackground(menuBackground(CONTROL, 9));
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    private TextView menuText(String label, int size, int color, boolean medium) {
+        TextView text = new TextView(this);
+        text.setText(label);
+        text.setTextSize(size);
+        text.setTextColor(color);
+        text.setTypeface(Typeface.create(medium ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        return text;
+    }
+
+    private GradientDrawable rounded(int fill, int radius, int stroke) {
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color); shape.setCornerRadius(dp(radius));
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radius));
+        shape.setStroke(dp(stroke == ACCENT ? 2 : 1), stroke);
         return shape;
     }
 
+    private StateListDrawable menuBackground(int fill, int radius) {
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_pressed}, rounded(0xFF565656, radius, ACCENT));
+        states.addState(new int[]{android.R.attr.state_focused}, rounded(0xFF404040, radius, ACCENT));
+        states.addState(new int[]{android.R.attr.state_selected}, rounded(0xFF353535, radius, 0xFF858585));
+        states.addState(new int[0], rounded(fill, radius, BORDER));
+        return states;
+    }
+
+    private LinearLayout.LayoutParams menuRow(int height, int margin) {
+        LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-1, height < 0 ? height : dp(height));
+        row.topMargin = dp(margin);
+        return row;
+    }
+
+    private LinearLayout dialogPanel(String title) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(22), dp(18), dp(22), dp(18));
+        panel.addView(menuText(title, 24, ACCENT, true));
+        return panel;
+    }
+
+    private void addDialogActions(LinearLayout panel, Dialog dialog, Button primary) {
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.END);
+        Button cancel = menuAction(getString(R.string.cancel), dialog::dismiss);
+        cancel.setPadding(dp(16), 0, dp(16), 0);
+        actions.addView(cancel, new LinearLayout.LayoutParams(-2, dp(44)));
+        if (primary != null) {
+            primary.setPadding(dp(16), 0, dp(16), 0);
+            primary.setSelected(true);
+            LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(-2, dp(44));
+            slot.setMarginStart(dp(8));
+            actions.addView(primary, slot);
+        }
+        panel.addView(actions, menuRow(-2, 18));
+    }
+
+    private void showMenuDialog(Dialog dialog, LinearLayout panel, View initialFocus) {
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(rounded(PANEL, 16, BORDER));
+        scroll.addView(panel);
+        dialog.setContentView(scroll);
+        Window window = dialog.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        initialFocus.requestFocus();
+        dialog.show();
+        int screenWidth = getResources().getConfiguration().screenWidthDp;
+        window.setLayout(dp(Math.min(448, screenWidth - 40)), -2);
+    }
+
     private void setMenuVisible(boolean visible) {
+        boolean opening = visible && !menuVisible;
+        if (opening) menuBackdrop.capture(getWindow(), root);
+
         menuVisible = visible;
         chrome.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible) {
+            if (opening) {
+                browserDock.animate().cancel();
+                browserDock.setTranslationY(dp(8));
+                browserDock.setAlpha(.75f);
+                browserDock.animate().translationY(0).alpha(1f).setDuration(150).start();
+            }
             InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) imm.hideSoftInputFromWindow(web.getWindowToken(), 0);
             js("document.activeElement && document.activeElement.blur()");
-            homeButton.requestFocus();
-        } else if (fullScreen != null) fullScreen.requestFocus();
-        else web.requestFocus();
+            modeButton.requestFocus();
+        } else {
+            menuBackdrop.clear();
+            browserDock.animate().cancel();
+            if (fullScreen != null) fullScreen.requestFocus();
+            else web.requestFocus();
+        }
     }
 
     private void togglePlayerFullscreen() {
@@ -361,6 +521,7 @@ public final class MainActivity extends Activity {
         pointerMode = !pointerMode;
         prefs.edit().putBoolean("pointer", pointerMode).apply();
         modeButton.setText(pointerMode ? getString(R.string.mouse_on) : getString(R.string.mouse_off));
+        modeButton.setSelected(pointerMode);
         cursor.setVisibility(pointerMode ? View.VISIBLE : View.GONE);
         js("window.__tvNav && window.__tvNav.clear()");
         updateStatus();
@@ -395,26 +556,18 @@ public final class MainActivity extends Activity {
     }
 
     private void addWebsiteDialog() {
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20), dp(6), dp(20), 0);
-        EditText address = new EditText(this);
-        address.setHint(getString(R.string.https_address));
-        address.setSingleLine(true);
-        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        form.addView(address);
-        EditText name = new EditText(this);
-        name.setHint(getString(R.string.optional_name));
-        name.setSingleLine(true);
-        name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        form.addView(name);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(getString(R.string.add_site))
-                .setView(form).setPositiveButton(getString(R.string.add), null)
-                .setNegativeButton(getString(R.string.cancel), null).create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        Dialog dialog = new Dialog(this);
+        LinearLayout panel = dialogPanel(getString(R.string.add_site));
+        EditText address = shortcutField(panel, R.string.https_address, "https://example.com",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, EditorInfo.IME_ACTION_NEXT);
+        EditText name = shortcutField(panel, R.string.optional_name, null,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_DONE);
+        address.setNextFocusForwardId(name.getId());
+        Button add = menuAction(getString(R.string.add), () -> {
             try {
                 WebsiteShortcut shortcut = new WebsiteShortcut(name.getText().toString(), address.getText().toString());
                 if (websiteShortcuts.stream().anyMatch(existing -> existing.url.equals(shortcut.url))) {
+                    address.requestFocus();
                     address.setError(getString(R.string.duplicate));
                     return;
                 }
@@ -423,11 +576,32 @@ public final class MainActivity extends Activity {
                 dialog.dismiss();
                 if (portalChooser != null) portalChooser.addShortcut(shortcut, this::openShortcut);
             } catch (IllegalArgumentException e) {
+                address.requestFocus();
                 address.setError(getString(R.string.invalid_address));
             }
-        }));
-        address.requestFocus();
-        dialog.show();
+        });
+        addDialogActions(panel, dialog, add);
+        showMenuDialog(dialog, panel, address);
+    }
+
+    private EditText shortcutField(LinearLayout panel, int label, String hint, int inputType, int imeAction) {
+        EditText input = new EditText(this);
+        input.setId(View.generateViewId());
+        input.setSingleLine(true);
+        input.setInputType(inputType);
+        input.setImeOptions(imeAction);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(MUTED);
+        input.setHint(hint);
+        input.setTextSize(16);
+        input.setPadding(dp(12), 0, dp(12), 0);
+        input.setBackgroundTintList(null);
+        input.setBackground(menuBackground(0xFF171717, 9));
+        TextView title = menuText(getString(label), 14, MUTED, true);
+        title.setLabelFor(input.getId());
+        panel.addView(title, menuRow(-2, 12));
+        panel.addView(input, menuRow(46, 4));
+        return input;
     }
 
     private void confirmShortcutRemoval(WebsiteShortcut shortcut) {
@@ -723,12 +897,13 @@ public final class MainActivity extends Activity {
             }
             return true;
         }
+        if (menuVisible && down && key == KeyEvent.KEYCODE_DPAD_DOWN && toolbar.hasFocus()) {
+            setMenuVisible(false);
+            return true;
+        }
         if (fullScreen != null) return super.dispatchKeyEvent(event);
         // Let the system keyboard and native controls handle their own keys.
         if ((!web.hasFocus() && (playerWeb == null || !playerWeb.hasFocus())) || keyboardVisible) {
-            if (down && key == KeyEvent.KEYCODE_DPAD_DOWN && toolbar.hasFocus()) {
-                setMenuVisible(false); return true;
-            }
             return super.dispatchKeyEvent(event);
         }
         String direction = key == KeyEvent.KEYCODE_DPAD_UP ? "up" : key == KeyEvent.KEYCODE_DPAD_DOWN ? "down"

@@ -49,4 +49,5 @@
     <string name="remove_question">"„%1$s“ aus der Galerie entfernen?"</string>
     <string name="page_error">"Die Webseite konnte nicht geladen werden (%1$d)."</string>
     <string name="http_error">"Der Server antwortet mit HTTP %1$d."</string>
+    <string name="active_language">%1$s  ·  Aktiv</string>
 </resources>
