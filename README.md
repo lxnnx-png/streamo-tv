@@ -1,45 +1,56 @@
 # Streamo TV
 
-Streamo TV ist ein inoffizieller Android-WebView-Browser für Fire TV. Er bündelt S.to, Filmo und AniWorld in einer mit der Fernbedienung bedienbaren Galerie. Die Webseiten und ihre Player werden direkt von den jeweiligen Anbietern geladen.
+**English** · [Deutsch](README.de.md)
 
-## Aktuelle Version
+Streamo TV is an unofficial Android WebView app for watching S.to, Filmo and AniWorld on a TV with a remote. You can also save your own HTTPS shortcuts. Websites and their players are loaded from their respective providers.
 
-[Streamo TV 1.5.1 herunterladen](downloads/streamo-tv-1.5.1.apk) · [SHA-256-Prüfsumme](downloads/streamo-tv-1.5.1.apk.sha256)
+[Download Streamo TV 1.6.0](downloads/streamo-tv-1.6.0.apk) · [SHA-256 checksum](downloads/streamo-tv-1.6.0.apk.sha256)
 
-- **Anbieter** öffnet die Galerie. S.to verwendet standardmäßig die IP-Adresse `http://186.2.175.5/`. Die Adresse lässt sich im App-Menü ändern.
-- Über **↓ → + Website hinzufügen** lassen sich eigene HTTPS-Adressen speichern. Bei einer eigenen ausgewählten Kachel erscheint unten **Website entfernen**.
-- Ab vier Kacheln wechselt die Galerie zu einem Karussell. Mit **← / →** gleitet die nächste Kachel in die Mitte. **OK** öffnet sie.
-- Mit **☰** öffnest du das graue App-Menü mit Mausmodus und Player-Vollbild. Ein langer Druck auf **OK** schaltet ebenfalls den Player-Vollbildmodus um.
+## Getting started
+
+- Choose **Language · DE / EN** in the top-right corner of the start menu. Streamo saves your choice. Each website controls its own language.
+- Use the arrows and **OK** to open a provider. S.to defaults to `http://186.2.175.5/`. You can change it under **Address**.
+- Press **↓** and choose **Add website** to add an HTTPS shortcut. Select a custom shortcut to see **Remove website**. The gallery becomes a carousel when it has four or more tiles.
+- Press **☰** for the in-app menu, including mouse mode and fullscreen. Holding **OK** also toggles player fullscreen.
 
 ## Screenshots
 
-| Galerie | Karussell ab vier Kacheln |
+| Gallery | Add a website | In-app menu |
+| --- | --- | --- |
+| ![Provider gallery](docs/screenshots/galerie.png) | ![Add website dialog](docs/screenshots/website-hinzufuegen.png) | ![Streamo menu over the website](docs/screenshots/streamo-overlay.png) |
+
+These screenshots show the German interface before the language switch was added.
+
+## Compatible devices
+
+The APK requires **Android 7.0 (API 24) or newer** and permission to sideload apps. Installation compatibility does not guarantee playback for every provider.
+
+| Platform | Models |
 | --- | --- |
-| ![Streamo TV mit S.to, Filmo und AniWorld in der Galerie](docs/screenshots/galerie.png) | ![Karussell mit einer eigenen Website in der Mitte](docs/screenshots/karussell.png) |
+| Amazon Fire TV | Fire TV Stick 4K Plus (2025), 4K Max (2021 and 2023), 4K (2018 and 2023), Stick HD with Alexa Voice Remote (2024), Stick (3rd gen, 2020) and Stick Lite (2020) |
+| Google TV | Google TV Streamer (4K), Chromecast with Google TV (4K and HD) |
 
-| Website hinzufügen | App-Menü mit Mausmodus |
-| --- | --- |
-| ![Dialog zum Hinzufügen einer Website mit HTTPS-Adresse und optionalem Namen](docs/screenshots/website-hinzufuegen.png) | ![Graues Streamo-Menü über der Serienseite](docs/screenshots/streamo-overlay.png) |
+Fire TV Stick 4K Select (2025), Fire TV Stick HD (2026) and Fire TV Stick 4K (3rd gen, 2026) run Vega OS and cannot install this Android APK. The Fire TV Stick 4K Plus was used during development. The Google TV entries meet the Android requirements, with in-app playback still unverified.
 
-## Installation auf dem Fire TV
+[Amazon device identifiers and OS versions](https://developer.amazon.com/docs/device-specs/identify-fire-tv-devices.html) · [Google TV and Chromecast firmware and OS information](https://support.google.com/chromecast/answer/7124014) · [Android ADB](https://developer.android.com/tools/adb)
 
-Voraussetzung ist ein Fire TV mit Android-basiertem Fire OS und aktiviertem ADB-Debugging. Lade die APK herunter und bestätige beim ersten Verbinden die Abfrage auf dem Fernseher.
+## Sideload with ADB
+
+On Fire TV, reveal Developer Options by selecting the device name seven times under **My Fire TV → About** if the menu is hidden. Enable **ADB debugging**, then connect and accept the prompt on the TV:
 
 ```sh
 adb connect FIRE_TV_IP:5555
-adb -s FIRE_TV_IP:5555 install -r streamo-tv-1.5.1.apk
+adb -s FIRE_TV_IP:5555 install -r streamo-tv-1.6.0.apk
 ```
 
-In der App-Liste heißt der Eintrag **Streamo TV**. Ein Update mit `install -r` setzt dieselbe Paket-ID (`de.stotv.app.streamo`) und denselben Signierschlüssel voraus.
+On Google TV, reveal Developer Options under **Settings → System → About** by selecting the Android TV OS build seven times. Enable debugging and use the IP address and port reported by the device. If Wireless debugging displays pairing details, first run `adb pair IP:PAIRING_PORT`, then `adb connect IP:DEBUGGING_PORT`. Install with `adb install -r streamo-tv-1.6.0.apk`.
 
-## Lokal bauen
+## Build locally
 
-Benötigt werden JDK 17 oder 21 und Android SDK Platform 35 mit Build Tools 35.0.0. Setze `JAVA_HOME` und `ANDROID_HOME` vor dem Build.
+Set `JAVA_HOME` and `ANDROID_HOME`. Use JDK 17 or 21 and Android SDK Platform 35 with Build Tools 35.0.0.
 
 ```sh
 ./gradlew -PstreamoLauncher assembleRelease testReleaseUnitTest lintRelease
 ```
 
-Unter Windows verwende `gradlew.bat`. Das APK liegt unter `app/build/outputs/apk/release/`. Gradle verwendet dafür den lokalen Android-Debug-Schlüssel. Für eine eigene Signierung steht `scripts/build-apk.sh` zur Verfügung.
-
-Die Wiedergabekompatibilität hängt vom Anbieter und der Fire-OS-WebView ab. Der Werbefilter blockiert bekannte Werbeanfragen sowie Pop-ups und fremde Weiterleitungen.
+Use `gradlew.bat` on Windows. The APK is written to `app/build/outputs/apk/release/`. Updates require the same package ID (`de.stotv.app.streamo`) and signing key. For custom signing, see `scripts/build-apk.sh`.

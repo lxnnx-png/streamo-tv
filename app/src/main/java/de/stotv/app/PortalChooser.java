@@ -41,7 +41,7 @@ final class PortalChooser extends FrameLayout {
 
     PortalChooser(Context context, String seriesHome, List<WebsiteShortcut> shortcuts,
                   Consumer<String> open, Consumer<WebsiteShortcut> openShortcut,
-                  Runnable addWebsite, Consumer<WebsiteShortcut> removeWebsite) {
+                  Runnable addWebsite, Consumer<WebsiteShortcut> removeWebsite, Runnable chooseLanguage) {
         super(context);
         this.removeWebsite = removeWebsite;
         background = context.getColor(R.color.streamo_background);
@@ -53,14 +53,19 @@ final class PortalChooser extends FrameLayout {
         shell.setPadding(dp(52), dp(30), dp(52), dp(26));
         addView(shell, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-        shell.addView(brand(context, 38, 21));
+        LinearLayout header = new LinearLayout(context);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(brand(context, 38, 21), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView language = footerButton(context.getString(R.string.language) + " · DE / EN", chooseLanguage);
+        header.addView(language, new LinearLayout.LayoutParams(-2, dp(36)));
+        shell.addView(header);
 
         LinearLayout main = new LinearLayout(context);
         main.setOrientation(LinearLayout.VERTICAL);
         main.setGravity(Gravity.CENTER_VERTICAL);
         main.setClipChildren(false);
         shell.addView(main, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView title = text(context, "Was möchtest du sehen?", 38, PAPER, true);
+        TextView title = text(context, context.getString(R.string.chooser_title), 38, PAPER, true);
         main.addView(title);
 
         row = new LinearLayout(context);
@@ -84,20 +89,20 @@ final class PortalChooser extends FrameLayout {
         rowParams.topMargin = dp(24);
         main.addView(cardArea, rowParams);
 
-        choices.add(new Choice("S.to", "Serien", R.drawable.portal_sto, () -> open.accept(seriesHome)));
-        choices.add(new Choice("Filmo", "Filme", R.drawable.portal_filmo, () -> open.accept(UrlPolicy.FILMO_HOME)));
+        choices.add(new Choice("S.to", context.getString(R.string.series), R.drawable.portal_sto, () -> open.accept(seriesHome)));
+        choices.add(new Choice("Filmo", context.getString(R.string.films), R.drawable.portal_filmo, () -> open.accept(UrlPolicy.FILMO_HOME)));
         choices.add(new Choice("AniWorld", "Anime", R.drawable.portal_aniworld, () -> open.accept(UrlPolicy.ANIWORLD_HOME)));
         for (WebsiteShortcut shortcut : shortcuts) choices.add(shortcutChoice(shortcut, openShortcut));
 
         LinearLayout footer = new LinearLayout(context);
         footer.setGravity(Gravity.CENTER_VERTICAL);
-        TextView help = text(context, "◀ ▶  Auswählen    OK  Öffnen", 14, 0xFFCCCCCC, false);
+        TextView help = text(context, context.getString(R.string.controls), 14, 0xFFCCCCCC, false);
         footer.addView(help, new LinearLayout.LayoutParams(0, -2, 1));
-        removeButton = footerButton("Website entfernen", this::requestRemoval);
+        removeButton = footerButton(getContext().getString(R.string.remove_site), this::requestRemoval);
         LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(-2, dp(40));
         removeParams.rightMargin = dp(12);
         footer.addView(removeButton, removeParams);
-        addButton = footerButton("+  Website hinzufügen", addWebsite);
+        addButton = footerButton(getContext().getString(R.string.add_shortcut), addWebsite);
         footer.addView(addButton, new LinearLayout.LayoutParams(-2, dp(40)));
         shell.addView(footer);
         renderCards();

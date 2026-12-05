@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -44,6 +45,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private static final int BG = 0xFF171717;
@@ -87,6 +89,13 @@ public final class MainActivity extends Activity {
     private final Runnable holdCenter = () -> {
         if (centerPending) { centerHeld = true; togglePlayerFullscreen(); }
     };
+
+    @Override protected void attachBaseContext(Context base) {
+        String language = base.getSharedPreferences("tv", MODE_PRIVATE).getString("language", "de");
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.setLocale(Locale.forLanguageTag(language));
+        super.attachBaseContext(base.createConfigurationContext(config));
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
@@ -144,14 +153,14 @@ public final class MainActivity extends Activity {
         brand.setText(R.string.brand_name); brand.setTextColor(ACCENT); brand.setTextSize(17);
         brand.setPadding(0, 0, dp(16), 0);
         toolbar.addView(brand);
-        homeButton = button("Anbieter", this::showPortalChooser);
+        homeButton = button(getString(R.string.providers), this::showPortalChooser);
         toolbar.addView(homeButton);
-        toolbar.addView(button("Adresse", this::addressDialog));
-        modeButton = button(pointerMode ? "Maus: AN" : "Maus: AUS", this::toggleMode);
+        toolbar.addView(button(getString(R.string.address), this::addressDialog));
+        modeButton = button(pointerMode ? getString(R.string.mouse_on) : getString(R.string.mouse_off), this::toggleMode);
         toolbar.addView(modeButton);
-        toolbar.addView(button("Neu laden", () -> { setMenuVisible(false); web.reload(); }));
-        toolbar.addView(button("Player-Vollbild", this::togglePlayerFullscreen));
-        toolbar.addView(button("Hilfe", this::help));
+        toolbar.addView(button(getString(R.string.reload), () -> { setMenuVisible(false); web.reload(); }));
+        toolbar.addView(button(getString(R.string.fullscreen), this::togglePlayerFullscreen));
+        toolbar.addView(button(getString(R.string.help), this::help));
         FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-1, dp(64), android.view.Gravity.TOP);
         top.setMargins(dp(24), dp(16), dp(24), 0);
         chrome.addView(toolbar, top);
@@ -189,7 +198,7 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new BrowserClient());
         web.setWebChromeClient(new BrowserChrome());
         web.setDownloadListener((url, agent, disposition, mime, length) ->
-                toast("Downloads werden in dieser TV-App nicht unterstützt."));
+                toast(getString(R.string.downloads)));
         content.post(() -> {
             pointerX = content.getWidth() / 2f; pointerY = content.getHeight() / 2f;
             cursor.invalidate();
@@ -227,9 +236,24 @@ public final class MainActivity extends Activity {
         }
         content.setVisibility(View.INVISIBLE);
         portalChooser = new PortalChooser(this, home, websiteShortcuts, this::openPortal,
-                this::openShortcut, this::addWebsiteDialog, this::confirmShortcutRemoval);
+                this::openShortcut, this::addWebsiteDialog, this::confirmShortcutRemoval, this::chooseLanguage);
         root.addView(portalChooser, match());
         portalChooser.focusFirstCard();
+    }
+
+    private void chooseLanguage() {
+        String current = prefs.getString("language", "de");
+        new AlertDialog.Builder(this).setTitle("Sprache / Language")
+                .setSingleChoiceItems(new String[]{"Deutsch", "English"}, "en".equals(current) ? 1 : 0,
+                        (dialog, index) -> {
+                            dialog.dismiss();
+                            String next = index == 1 ? "en" : "de";
+                            if (!next.equals(current)) {
+                                prefs.edit().putString("language", next).apply();
+                                recreate();
+                            }
+                        })
+                .setNegativeButton(R.string.cancel, null).show();
     }
 
     private void openPortal(String address) {
@@ -321,7 +345,7 @@ public final class MainActivity extends Activity {
         web.evaluateJavascript("window.__tvPlayer ? window.__tvPlayer.toggle() : 'missing'", result -> {
             playerFocused = "\"entered\"".equals(result);
             js("window.__tvNav && window.__tvNav.clear()");
-            if ("\"missing\"".equals(result)) toast("Kein sichtbarer Videoplayer gefunden.");
+            if ("\"missing\"".equals(result)) toast(getString(R.string.missing));
             immersive();
         });
     }
@@ -329,25 +353,25 @@ public final class MainActivity extends Activity {
     private void updateStatus() {
         String host = web == null ? UrlPolicy.host(home) : UrlPolicy.host(web.getUrl());
         status.setText((host.isEmpty() ? UrlPolicy.host(home) : host)
-                + (pointerMode ? "   ·   Maus: Pfeile bewegen · OK klickt" : "   ·   Pfeile wählen · OK öffnet")
-                + "   ·   OK halten: Player-Vollbild · ☰ Menü");
+                + (pointerMode ? getString(R.string.mouse_hint) : getString(R.string.nav_hint))
+                + getString(R.string.menu_hint));
     }
 
     private void toggleMode() {
         pointerMode = !pointerMode;
         prefs.edit().putBoolean("pointer", pointerMode).apply();
-        modeButton.setText(pointerMode ? "Maus: AN" : "Maus: AUS");
+        modeButton.setText(pointerMode ? getString(R.string.mouse_on) : getString(R.string.mouse_off));
         cursor.setVisibility(pointerMode ? View.VISIBLE : View.GONE);
         js("window.__tvNav && window.__tvNav.clear()");
         updateStatus();
         setMenuVisible(false);
-        toast(pointerMode ? "Mausmodus: Pfeile bewegen, OK klickt, lange Links/Rechts scrollt." : "Elementnavigation aktiviert");
+        toast(pointerMode ? getString(R.string.mouse_toast) : getString(R.string.nav_toast));
     }
 
     private void help() {
-        new AlertDialog.Builder(this).setTitle(getString(R.string.brand_name) + " · Fernbedienung")
-                .setMessage("Pfeile: Links, Felder und Schaltflächen auswählen.\nOK kurz: öffnen oder Texteingabe starten.\nOK halten (ca. 0,7 Sekunden): nur den Videoplayer vergrößern oder Vollbild verlassen. Alternativ im Menü Player-Vollbild wählen.\n☰ (Menü): abgerundete Menüleisten ein-/ausblenden, auch während Videos.\nZurück: Menü schließen, Vollbild verlassen oder vorherige Seite.\n\nMausmodus: Pfeile bewegen den Zeiger, OK klickt. Links/Rechts lange halten: Seite hoch/runter scrollen.\nPlay/Pause: erreichbares HTML5-Video steuern.\n\nDer Player-Shortcut funktioniert auch für eingebettete Player, soweit deren Seite sich an die neue Größe anpasst. Kein offizieller Dienst.")
-                .setPositiveButton("Los geht’s", (d, w) -> web.requestFocus()).show();
+        new AlertDialog.Builder(this).setTitle(getString(R.string.brand_name) + getString(R.string.remote))
+                .setMessage(getString(R.string.help_body))
+                .setPositiveButton(getString(R.string.lets_go), (d, w) -> web.requestFocus()).show();
     }
 
     private void addressDialog() {
@@ -355,17 +379,17 @@ public final class MainActivity extends Activity {
         input.setSingleLine(true); input.setText(home); input.selectAll();
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Startadresse für S.to")
-                .setMessage("Standard: http://186.2.175.5/\nHTTP ist unverschlüsselt. Dort keine vertraulichen Daten eingeben.")
-                .setView(input).setPositiveButton("Speichern", null)
-                .setNeutralButton("IP verwenden", (d, w) -> confirmIp())
-                .setNegativeButton("Abbrechen", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(getString(R.string.sto_address))
+                .setMessage(getString(R.string.sto_note))
+                .setView(input).setPositiveButton(getString(R.string.save), null)
+                .setNeutralButton(getString(R.string.use_ip), (d, w) -> confirmIp())
+                .setNegativeButton(getString(R.string.cancel), null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 String url = UrlPolicy.normalize(input.getText().toString());
                 if (url.startsWith("http:")) { dialog.dismiss(); confirmIp(); }
                 else { setHome(url); dialog.dismiss(); }
-            } catch (IllegalArgumentException e) { input.setError(e.getMessage()); }
+            } catch (IllegalArgumentException e) { input.setError(getString(R.string.invalid_address)); }
         }));
         dialog.show();
     }
@@ -375,23 +399,23 @@ public final class MainActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(6), dp(20), 0);
         EditText address = new EditText(this);
-        address.setHint("HTTPS-Adresse");
+        address.setHint(getString(R.string.https_address));
         address.setSingleLine(true);
         address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         form.addView(address);
         EditText name = new EditText(this);
-        name.setHint("Name (optional)");
+        name.setHint(getString(R.string.optional_name));
         name.setSingleLine(true);
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         form.addView(name);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Website hinzufügen")
-                .setView(form).setPositiveButton("Hinzufügen", null)
-                .setNegativeButton("Abbrechen", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(getString(R.string.add_site))
+                .setView(form).setPositiveButton(getString(R.string.add), null)
+                .setNegativeButton(getString(R.string.cancel), null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 WebsiteShortcut shortcut = new WebsiteShortcut(name.getText().toString(), address.getText().toString());
                 if (websiteShortcuts.stream().anyMatch(existing -> existing.url.equals(shortcut.url))) {
-                    address.setError("Diese Adresse ist bereits in der Galerie.");
+                    address.setError(getString(R.string.duplicate));
                     return;
                 }
                 websiteShortcuts.add(shortcut);
@@ -399,7 +423,7 @@ public final class MainActivity extends Activity {
                 dialog.dismiss();
                 if (portalChooser != null) portalChooser.addShortcut(shortcut, this::openShortcut);
             } catch (IllegalArgumentException e) {
-                address.setError(e.getMessage());
+                address.setError(getString(R.string.invalid_address));
             }
         }));
         address.requestFocus();
@@ -407,14 +431,14 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmShortcutRemoval(WebsiteShortcut shortcut) {
-        new AlertDialog.Builder(this).setTitle("Website entfernen?")
-                .setMessage("„" + shortcut.name + "“ aus der Galerie entfernen?")
-                .setPositiveButton("Entfernen", (dialog, button) -> {
+        new AlertDialog.Builder(this).setTitle(getString(R.string.remove_title))
+                .setMessage(getString(R.string.remove_question, shortcut.name))
+                .setPositiveButton(getString(R.string.remove), (dialog, button) -> {
                     if (!websiteShortcuts.remove(shortcut)) return;
                     saveWebsiteShortcuts();
                     if (portalChooser != null) portalChooser.removeShortcut(shortcut);
                 })
-                .setNegativeButton("Abbrechen", null).show();
+                .setNegativeButton(getString(R.string.cancel), null).show();
     }
 
     private void saveWebsiteShortcuts() {
@@ -422,10 +446,10 @@ public final class MainActivity extends Activity {
     }
 
     private void confirmIp() {
-        new AlertDialog.Builder(this).setTitle("Unverschlüsselte IP-Adresse verwenden?")
-                .setMessage("http://186.2.175.5/ verwendet kein HTTPS. Die Zugehörigkeit zu s.to wurde nicht bestätigt. Keine Passwörter oder vertraulichen Daten eingeben.")
-                .setPositiveButton("IP öffnen", (d, w) -> setHome(UrlPolicy.IP_HOME))
-                .setNegativeButton("Abbrechen", null).show();
+        new AlertDialog.Builder(this).setTitle(getString(R.string.ip_title))
+                .setMessage(getString(R.string.ip_note))
+                .setPositiveButton(getString(R.string.open_ip), (d, w) -> setHome(UrlPolicy.IP_HOME))
+                .setNegativeButton(getString(R.string.cancel), null).show();
     }
 
     private void setHome(String url) {
@@ -630,7 +654,7 @@ public final class MainActivity extends Activity {
     private void move(String direction) {
         activeWeb().evaluateJavascript("window.__tvNav ? window.__tvNav.move(" + JSONObject.quote(direction)
                 + ") : 'unavailable'", result -> {
-            if ("\"unavailable\"".equals(result)) toast("Seite lädt. Alternativ Mausmodus im Menü wählen.");
+            if ("\"unavailable\"".equals(result)) toast(getString(R.string.loading));
         });
     }
 
@@ -646,7 +670,7 @@ public final class MainActivity extends Activity {
                 float y = (float) (p.getDouble("y") * active.getHeight() / p.getDouble("h"));
                 if (active == playerWeb) { x += playerHolder.getLeft() + playerWeb.getLeft(); y += playerHolder.getTop() + playerWeb.getTop(); }
                 tap(x, y);
-            } catch (Exception ignored) { toast("Bitte Mausmodus für dieses Element verwenden."); }
+            } catch (Exception ignored) { toast(getString(R.string.use_mouse)); }
         });
     }
 
@@ -764,13 +788,13 @@ public final class MainActivity extends Activity {
         errorPanel.setBackgroundColor(BG);
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(40), dp(30), dp(40), dp(30));
-        TextView title = new TextView(this); title.setText("Seite nicht erreichbar");
+        TextView title = new TextView(this); title.setText(getString(R.string.unreachable));
         title.setTextSize(26); title.setTextColor(ACCENT); box.addView(title);
         TextView detail = new TextView(this); detail.setText(message
-                + "\n\nPrüfe die Internetverbindung und die Startadresse. Die App kann Sperren, Zertifikatsfehler und nicht unterstützte Player nicht beheben.");
+                + getString(R.string.error_detail));
         detail.setTextColor(Color.WHITE); detail.setTextSize(17); detail.setPadding(0, dp(14), 0, dp(20)); box.addView(detail);
-        Button retry = button("Erneut versuchen", () -> web.reload()); box.addView(retry);
-        box.addView(button("Adresse ändern", this::addressDialog));
+        Button retry = button(getString(R.string.retry), () -> web.reload()); box.addView(retry);
+        box.addView(button(getString(R.string.change_address), this::addressDialog));
         errorPanel.addView(box, new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER));
         content.addView(errorPanel, match()); retry.requestFocus();
     }
@@ -860,13 +884,13 @@ public final class MainActivity extends Activity {
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (request.isForMainFrame()) {
                 failed = true; progress.setVisibility(View.INVISIBLE);
-                showError("Die Webseite konnte nicht geladen werden (" + error.getErrorCode() + ").");
+                showError(getString(R.string.page_error, error.getErrorCode()));
             }
         }
         @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse response) {
             if (request.isForMainFrame() && response.getStatusCode() >= 400) {
                 failed = true;
-                showError("Der Server antwortet mit HTTP " + response.getStatusCode() + ".");
+                showError(getString(R.string.http_error, response.getStatusCode()));
             }
         }
         // WebView's default certificate handling cancels invalid TLS connections.
