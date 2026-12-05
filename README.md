@@ -11,6 +11,16 @@ Streamo TV ist ein inoffizieller Android-WebView-Browser für Fire TV. Er bünde
 - Ab vier Kacheln wechselt die Galerie zu einem Karussell. Mit **← / →** gleitet die nächste Kachel in die Mitte. **OK** öffnet sie.
 - Mit **☰** öffnest du das graue App-Menü mit Mausmodus und Player-Vollbild. Ein langer Druck auf **OK** schaltet ebenfalls den Player-Vollbildmodus um.
 
+## Screenshots
+
+| Galerie | Karussell ab vier Kacheln |
+| --- | --- |
+| ![Streamo TV mit S.to, Filmo und AniWorld in der Galerie](docs/screenshots/galerie.png) | ![Karussell mit einer eigenen Website in der Mitte](docs/screenshots/karussell.png) |
+
+| Website hinzufügen | App-Menü mit Mausmodus |
+| --- | --- |
+| ![Dialog zum Hinzufügen einer Website mit HTTPS-Adresse und optionalem Namen](docs/screenshots/website-hinzufuegen.png) | ![Graues Streamo-Menü über der Serienseite](docs/screenshots/streamo-overlay.png) |
+
 ## Installation auf dem Fire TV
 
 Voraussetzung ist ein Fire TV mit Android-basiertem Fire OS und aktiviertem ADB-Debugging. Lade die APK herunter und bestätige beim ersten Verbinden die Abfrage auf dem Fernseher.
