@@ -51,7 +51,7 @@ Fire TV Stick 4K Select (2025), Fire TV Stick HD (2026) and Fire TV Stick 4K (3r
 
 [Amazon device identifiers and OS versions](https://www.developer.amazon.com/docs/device-specs/identify-fire-tv-devices) · [Google TV and Chromecast firmware and OS information](https://support.google.com/chromecast/answer/7124014) · [Android ADB](https://developer.android.com/tools/adb)
 
-## Sideload with ADB
+## Installation on FireTV
 
 On Fire TV, reveal Developer Options by selecting the device name seven times under **My Fire TV → About** if the menu is hidden. Enable **ADB debugging**, then connect and accept the prompt on the TV:
 
