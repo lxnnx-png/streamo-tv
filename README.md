@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-Streamo TV is an unofficial Android WebView app for watching S.to, Filmo and AniWorld on a TV with a remote. You can also save your own HTTPS shortcuts. Websites and their players are loaded from their respective providers.
+Streamo TV is an unofficial Android WebView app for watching S.to, AniWorld and Filmo on a TV with a remote. You can also save your own HTTPS shortcuts. Websites and their players are loaded from their respective providers.
 
 [Download Streamo TV 1.6.0](downloads/streamo-tv-1.6.0.apk) · [SHA-256 checksum](downloads/streamo-tv-1.6.0.apk.sha256)
 
