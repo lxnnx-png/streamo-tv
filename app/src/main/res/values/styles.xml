@@ -1,0 +1,10 @@
+<resources>
+    <color name="streamo_background">#0D0D0D</color>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#E0E0E0</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/streamo_background</item>
+    </style>
+</resources>

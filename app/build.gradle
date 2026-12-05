@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'de.stotv.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'de.stotv.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 17
+        versionName '1.5.1'
+        testInstrumentationRunner 'de.stotv.app.TvSmokeInstrumentation'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.diagnose'
+            versionNameSuffix '-diagnose'
+        }
+        release {
+            if (project.hasProperty('streamoLauncher')) {
+                applicationIdSuffix '.streamo'
+                if (!project.hasProperty('unsignedRelease')) signingConfig signingConfigs.debug
+            } else if (project.hasProperty('sideBySide')) {
+                applicationIdSuffix '.diagnose'
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+    lint { abortOnError true }
+}
+
+dependencies { testImplementation 'junit:junit:4.13.2' }

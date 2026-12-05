@@ -1,0 +1,14 @@
+.gradle/
+**/build/
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.idsig
+/signing/
+.env
+.env.*
+.idea/
+.DS_Store
+node_modules/
